@@ -13,9 +13,9 @@
 //!     coroutine::{M2dirArg, M2dirCoroutine, M2dirCoroutineState, M2dirYield},
 //!     flag::{
 //!         add::{M2dirFlagAdd, M2dirFlagAddOptions},
-//!         types::M2dirFlags,
+//!         M2dirFlags,
 //!     },
-//!     m2dir::types::M2dir,
+//!     m2dir::M2dir,
 //! };
 //!
 //! let m2dir = M2dir::from_path("/tmp/inbox");
@@ -55,13 +55,15 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use log::trace;
 use thiserror::Error;
 
-use crate::{coroutine::*, flag::types::M2dirFlags, m2dir::types::M2dir, path::M2dirPath};
+use crate::{coroutine::*, flag::M2dirFlags, m2dir::M2dir, path::M2dirPath};
 
 /// Failure causes during the m2dir flag ADD flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirFlagAddError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR ADD FLAGS failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR ADD FLAGS failed: missing coroutine arg")]
     MissingArg,
 }
@@ -102,8 +104,6 @@ impl M2dirCoroutine for M2dirFlagAdd {
     type Return = Result<(), M2dirFlagAddError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("add flags: {}", self.state);
-
         match (&self.state, arg) {
             (State::Start, None) => {
                 trace!("wants existing flags read at {}", self.flags_path);
@@ -254,8 +254,6 @@ mod tests {
         let err = expect_complete_err(&mut add, Some(M2dirArg::DirRemove));
         assert!(matches!(err, M2dirFlagAddError::UnexpectedArg));
     }
-
-    // --- utils
 
     fn expect_wants_file_read(
         cor: &mut M2dirFlagAdd,

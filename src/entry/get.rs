@@ -11,7 +11,7 @@
 //!
 //! use io_m2dir::{
 //!     coroutine::{M2dirArg, M2dirCoroutine, M2dirCoroutineState, M2dirYield},
-//!     m2dir::types::M2dir,
+//!     m2dir::M2dir,
 //!     entry::get::{M2dirEntryGet, M2dirEntryGetOptions},
 //! };
 //!
@@ -75,29 +75,31 @@ use log::trace;
 use thiserror::Error;
 
 use crate::{
+    checksum::validate_checksum,
     coroutine::*,
-    entry::{
-        list::*,
-        types::{M2dirEntry, ParseFilenameError},
-        utils::validate_checksum,
-    },
-    m2dir::types::M2dir,
+    entry::{M2dirEntry, M2dirEntryParseError, list::*},
+    m2dir::M2dir,
     path::M2dirPath,
 };
 
 /// Failure causes during the m2dir GET flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirEntryGetError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR GET failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR GET failed: missing coroutine arg")]
     MissingArg,
+    /// No entry with the requested id was found in the m2dir.
     #[error("M2DIR GET failed: entry {0} not found")]
     NotFound(String),
+    /// Listing the m2dir to resolve the id failed.
     #[error("M2DIR GET failed: {0}")]
     List(#[from] M2dirEntryListError),
+    /// The located entry failed filename or checksum validation.
     #[error("M2DIR GET failed: {0}")]
-    Parse(#[from] ParseFilenameError),
+    Parse(#[from] M2dirEntryParseError),
 }
 
 /// Options for [`M2dirEntryGet::new`].
@@ -138,8 +140,6 @@ impl M2dirCoroutine for M2dirEntryGet {
     type Return = Result<M2dirEntryGetOutput, M2dirEntryGetError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("get entry: {}", self.state);
-
         match (&mut self.state, arg) {
             (State::List(list), arg) => match list.resume(arg) {
                 M2dirCoroutineState::Yielded(yld) => M2dirCoroutineState::Yielded(yld),
@@ -168,7 +168,7 @@ impl M2dirCoroutine for M2dirEntryGet {
                 let checksum = entry.checksum();
 
                 if !validate_checksum(checksum, &bytes) {
-                    let err = ParseFilenameError::InvalidChecksum {
+                    let err = M2dirEntryParseError::InvalidChecksum {
                         path: entry.path().clone(),
                         expected: checksum.to_string(),
                         got: entry.id().to_string(),

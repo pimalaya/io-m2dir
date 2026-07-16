@@ -27,9 +27,7 @@
 
 use std::path::Path;
 
-use io_m2dir::{
-    client::M2dirClient, flag::types::M2dirFlags, m2dir::types::DOT_M2DIR, store::DOT_M2STORE,
-};
+use io_m2dir::{client::M2dirClient, flag::M2dirFlags};
 use tempfile::tempdir;
 
 #[test]
@@ -43,8 +41,7 @@ fn end_to_end() {
     let store = client.init_store().expect("init m2store");
     assert!(
         Path::new(store.marker_path().as_str()).exists(),
-        "store marker {} should exist",
-        DOT_M2STORE,
+        "store marker .m2store should exist",
     );
 
     // ── M2DIR CREATE ────────────────────────────────────────────────
@@ -63,8 +60,7 @@ fn end_to_end() {
         );
         assert!(
             Path::new(m2dir.marker_path().as_str()).exists(),
-            "{} marker should exist in {}",
-            DOT_M2DIR,
+            ".m2dir marker should exist in {}",
             m2dir.path(),
         );
         assert!(

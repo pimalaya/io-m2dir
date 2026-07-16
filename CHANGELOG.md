@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a `soft_delete` option to `M2dirEntryDeleteOptions`.
+
+  When set to `Some(flags)`, `M2dirEntryDelete` keeps the entry on disk and adds the given flags to its `.meta/<id>.flags` sidecar instead of removing it; `None` preserves the previous hard-delete behaviour.
+
+### Changed
+
+- Moved the shared types out of the retired `types` modules into their family module: `M2dir` is now at `m2dir`, `M2dirEntry` and `M2dirFullEntry` at `entry`, `M2dirFlags` at `flag`.
+
+  Import paths change accordingly (`m2dir::types::M2dir` becomes `m2dir::M2dir`, and so on); the coroutine submodules (`m2dir::create`, `entry::store`, `flag::add`…) are unchanged.
+
+- Renamed `ParseFilenameError` to `M2dirEntryParseError` and `LoadM2dirError` to `M2dirLoadError` so every public item carries the crate prefix.
+
+### Removed
+
+- Made the `.m2store`, `.m2dir` and `.delivery` marker constants crate-private, and removed the public `entry::utils` and `m2dir::utils` helper modules.
+
 ## [0.1.0] - 2026-06-05
 
 ### Added

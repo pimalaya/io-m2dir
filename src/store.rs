@@ -13,11 +13,11 @@ use crate::path::M2dirPath;
 const M2DIR_PCT: &AsciiSet = &CONTROLS.add(b'%').add(b'/').add(b'\\');
 
 /// Marker filename written at the root of every m2store.
-pub const DOT_M2STORE: &str = ".m2store";
+pub(crate) const DOT_M2STORE: &str = ".m2store";
 
 /// Filename or symlink at the m2store root identifying the delivery
 /// target m2dir.
-pub const DOT_DELIVERY: &str = ".delivery";
+pub(crate) const DOT_DELIVERY: &str = ".delivery";
 
 /// Errors that can occur while operating on an m2store.
 #[derive(Clone, Debug, Error)]
@@ -37,7 +37,7 @@ pub enum M2dirStoreError {
     EscapesRoot(String),
 }
 
-/// Root m2store directory holding one or more [`crate::m2dir::types::M2dir`]s.
+/// Root m2store directory holding one or more [`crate::m2dir::M2dir`]s.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct M2dirStore {
     path: M2dirPath,
@@ -77,7 +77,7 @@ impl M2dirStore {
 
         let mut resolved = self.path.clone();
 
-        for raw in name.split(|c| c == '/' || c == '\\') {
+        for raw in name.split(['/', '\\']) {
             match raw {
                 "" | "." => {}
                 ".." => {

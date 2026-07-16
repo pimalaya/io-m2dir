@@ -1,4 +1,12 @@
-//! Flags set associated with an m2dir entry.
+//! Flag-level m2dir coroutines and their shared type.
+//!
+//! Flags are stored per entry in a `.meta/<id>.flags` sidecar, one flag
+//! per line. This module holds the [`M2dirFlags`] set, shared by the
+//! add, remove and set coroutines below.
+
+pub mod add;
+pub mod remove;
+pub mod set;
 
 use core::fmt;
 
@@ -114,7 +122,7 @@ impl From<M2dirFlags> for BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::flag::types::*;
+    use crate::flag::M2dirFlags;
 
     #[test]
     fn meta_round_trip() {

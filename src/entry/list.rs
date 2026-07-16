@@ -14,7 +14,7 @@
 //!
 //! use io_m2dir::{
 //!     coroutine::{M2dirArg, M2dirCoroutine, M2dirCoroutineState, M2dirYield},
-//!     m2dir::types::M2dir,
+//!     m2dir::M2dir,
 //!     entry::list::{M2dirEntryList, M2dirEntryListOptions},
 //! };
 //!
@@ -67,13 +67,15 @@ use alloc::{
 use log::trace;
 use thiserror::Error;
 
-use crate::{coroutine::*, entry::types::M2dirEntry, m2dir::types::M2dir, path::M2dirPath};
+use crate::{coroutine::*, entry::M2dirEntry, m2dir::M2dir, path::M2dirPath};
 
 /// Failure causes during the m2dir LIST flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirEntryListError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR LIST failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR LIST failed: missing coroutine arg")]
     MissingArg,
 }
@@ -107,8 +109,6 @@ impl M2dirCoroutine for M2dirEntryList {
     type Return = Result<Vec<M2dirEntry>, M2dirEntryListError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("list entries: {}", self.state);
-
         match (&mut self.state, arg) {
             (State::Start, None) => {
                 trace!("wants directory read of {}", self.m2dir.path());
@@ -263,8 +263,6 @@ mod tests {
         let err = expect_complete_err(&mut list, Some(M2dirArg::FileCreate));
         assert!(matches!(err, M2dirEntryListError::UnexpectedArg));
     }
-
-    // --- utils
 
     fn expect_wants_dir_read(
         cor: &mut M2dirEntryList,

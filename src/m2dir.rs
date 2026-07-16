@@ -1,4 +1,17 @@
-//! Single m2dir directory on the filesystem.
+//! M2dir-level coroutines and their shared type.
+//!
+//! An m2dir is a single mailbox directory: a `.m2dir` marker, a `.meta`
+//! sub-directory for sidecar metadata, and the entry files themselves.
+//! This module holds the [`M2dir`] handle and its companions, shared by
+//! the create, delete and list coroutines below.
+
+pub mod create;
+pub mod delete;
+pub mod list;
+
+mod date;
+#[cfg(not(feature = "client"))]
+mod parse;
 
 use core::hash::{Hash, Hasher};
 
@@ -10,26 +23,25 @@ use alloc::{
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 use thiserror::Error;
 
-use crate::{entry::utils::write_checksum, m2dir::utils::extract_date, path::M2dirPath};
+use crate::{checksum::write_checksum, m2dir::date::extract_date, path::M2dirPath};
 
 /// Epoch timestamp used as the filename date prefix when the message
 /// has no parseable `Date:` header. Matches the original behaviour of
-/// falling back to `Datetime::default()` when extraction failed.
+/// falling back to a default datetime when extraction failed.
 const EPOCH_DATE: &str = "1970-01-01T00:00:00Z";
 
 /// Marker filename written into every m2dir.
-pub const DOT_M2DIR: &str = ".m2dir";
+pub(crate) const DOT_M2DIR: &str = ".m2dir";
 
 /// Metadata subdirectory inside an m2dir.
-pub const META: &str = ".meta";
+pub(crate) const META: &str = ".meta";
 
 /// Errors that can occur while opening an existing m2dir.
 #[derive(Clone, Debug, Error)]
-pub enum LoadM2dirError {
+pub enum M2dirLoadError {
     /// The given path is not a directory.
     #[error("path {0} is not a directory")]
     NotDir(M2dirPath),
-
     /// The given directory does not contain the `.m2dir` marker.
     #[error("no valid `.m2dir` marker found in directory {0}")]
     NoDotM2dir(M2dirPath),

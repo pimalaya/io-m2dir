@@ -23,23 +23,13 @@ use log::trace;
 use thiserror::Error;
 
 use crate::{
+    checksum::validate_checksum,
     coroutine::*,
     entry::{
-        delete::*,
-        get::*,
-        list::*,
-        store::*,
-        types::{M2dirEntry, M2dirFullEntry, ParseFilenameError},
-        utils::validate_checksum,
+        M2dirEntry, M2dirEntryParseError, M2dirFullEntry, delete::*, get::*, list::*, store::*,
     },
-    flag::types::M2dirFlags,
-    flag::{add::*, remove::*, set::*},
-    m2dir::{
-        create::*,
-        delete::*,
-        list::*,
-        types::{DOT_M2DIR, LoadM2dirError, M2dir},
-    },
+    flag::{M2dirFlags, add::*, remove::*, set::*},
+    m2dir::{DOT_M2DIR, M2dir, M2dirLoadError, create::*, delete::*, list::*},
     path::M2dirPath,
     store::{DOT_M2STORE, M2dirStore, M2dirStoreError},
 };
@@ -47,32 +37,46 @@ use crate::{
 /// Errors returned by [`M2dirClient`].
 #[derive(Debug, Error)]
 pub enum M2dirClientError {
+    /// An m2store operation (open, resolve, decode) failed.
     #[error(transparent)]
     Store(#[from] M2dirStoreError),
+    /// Opening an existing m2dir failed.
     #[error(transparent)]
-    LoadM2dir(#[from] LoadM2dirError),
+    LoadM2dir(#[from] M2dirLoadError),
+    /// Creating an m2dir failed.
     #[error(transparent)]
     CreateM2dir(#[from] M2dirCreateError),
+    /// Removing an m2dir failed.
     #[error(transparent)]
     DeleteM2dir(#[from] M2dirDeleteError),
+    /// Listing the m2dirs under the store failed.
     #[error(transparent)]
     ListM2dirs(#[from] M2dirListError),
+    /// Listing the entries of an m2dir failed.
     #[error(transparent)]
     ListEntries(#[from] M2dirEntryListError),
+    /// Getting an entry by id failed.
     #[error(transparent)]
     GetEntry(#[from] M2dirEntryGetError),
+    /// Storing a new entry failed.
     #[error(transparent)]
     StoreEntry(#[from] M2dirEntryStoreError),
+    /// Deleting an entry failed.
     #[error(transparent)]
     DeleteEntry(#[from] M2dirEntryDeleteError),
+    /// Adding flags to an entry failed.
     #[error(transparent)]
     AddFlags(#[from] M2dirFlagAddError),
+    /// Removing flags from an entry failed.
     #[error(transparent)]
     RemoveFlags(#[from] M2dirFlagRemoveError),
+    /// Replacing an entry's flags failed.
     #[error(transparent)]
     SetFlags(#[from] M2dirFlagSetError),
+    /// Parsing or checksum-validating an entry failed.
     #[error(transparent)]
-    Parse(#[from] ParseFilenameError),
+    Parse(#[from] M2dirEntryParseError),
+    /// A raw filesystem operation failed.
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -87,6 +91,7 @@ pub struct M2dirClient {
     root: M2dirPath,
 }
 
+/// Construction, the coroutine runner, and m2store / m2dir lifecycle.
 impl M2dirClient {
     /// Builds a client rooted at `root`. No filesystem check is
     /// performed at construction time.
@@ -99,7 +104,7 @@ impl M2dirClient {
         &self.root
     }
 
-    /// Drives any standard-shape coroutine (`Yield = M2dirYield`,
+    /// Runs any standard-shape coroutine (`Yield = M2dirYield`,
     /// `Return = Result<Output, Error>`) against the local
     /// filesystem until it terminates.
     pub fn run<C, T, E>(&self, mut coroutine: C) -> Result<T, M2dirClientError>
@@ -178,8 +183,6 @@ impl M2dirClient {
         load_m2dir(path.into()).map_err(Into::into)
     }
 
-    // ---- M2dir lifecycle ----------------------------------------
-
     /// Creates the m2dir folder `name` and writes the `.m2dir`
     /// marker.
     pub fn create_m2dir(&self, name: &str) -> Result<M2dir, M2dirClientError> {
@@ -198,9 +201,10 @@ impl M2dirClient {
         let store = self.open_store()?;
         self.run(M2dirList::new(&store, M2dirListOptions::default()))
     }
+}
 
-    // ---- Entries ------------------------------------------------
-
+/// Entry operations.
+impl M2dirClient {
     /// Lists every entry inside `m2dir`.
     pub fn list_entries(&self, m2dir: M2dir) -> Result<Vec<M2dirEntry>, M2dirClientError> {
         self.run(M2dirEntryList::new(m2dir, M2dirEntryListOptions::default()))
@@ -218,7 +222,7 @@ impl M2dirClient {
         let checksum = entry.checksum();
 
         if !validate_checksum(checksum, &bytes) {
-            return Err(ParseFilenameError::InvalidChecksum {
+            return Err(M2dirEntryParseError::InvalidChecksum {
                 path: path.clone(),
                 expected: checksum.to_string(),
                 got: entry.id().to_string(),
@@ -337,9 +341,10 @@ impl M2dirClient {
             M2dirEntryDeleteOptions::default(),
         ))
     }
+}
 
-    // ---- Flags --------------------------------------------------
-
+/// Flag operations.
+impl M2dirClient {
     /// Reads the `.flags` metadata file for entry `id` inside
     /// `m2dir`, returning an empty set if the file is missing.
     pub fn read_flags(
@@ -405,8 +410,8 @@ impl M2dirClient {
     }
 }
 
-// ---- Loaders -----------------------------------------------------
-
+/// Opens an m2store at `path`, checking the directory and its
+/// `.m2store` marker.
 fn load_store(path: M2dirPath) -> Result<M2dirStore, M2dirStoreError> {
     if !Path::new(path.as_str()).is_dir() {
         return Err(M2dirStoreError::NotDir(path));
@@ -420,29 +425,29 @@ fn load_store(path: M2dirPath) -> Result<M2dirStore, M2dirStoreError> {
     Ok(M2dirStore::from_path(path))
 }
 
-fn load_m2dir(path: M2dirPath) -> Result<M2dir, LoadM2dirError> {
+/// Opens an m2dir at `path`, checking the directory and its `.m2dir`
+/// marker.
+fn load_m2dir(path: M2dirPath) -> Result<M2dir, M2dirLoadError> {
     if !Path::new(path.as_str()).is_dir() {
-        return Err(LoadM2dirError::NotDir(path));
+        return Err(M2dirLoadError::NotDir(path));
     }
 
     let marker = path.join(DOT_M2DIR);
     if !Path::new(marker.as_str()).exists() {
-        return Err(LoadM2dirError::NoDotM2dir(path));
+        return Err(M2dirLoadError::NoDotM2dir(path));
     }
 
     Ok(M2dir::from_path(path))
 }
 
-// ---- Path normalization -----------------------------------------
-
+/// Normalizes a [`PathBuf`] to an [`M2dirPath`], rewriting `\` to `/`
+/// on Windows so the crate stays `/`-separated end to end.
 fn normalize_path(path: PathBuf) -> M2dirPath {
     let s = path.to_string_lossy().into_owned();
     #[cfg(windows)]
     let s = s.replace('\\', "/");
     M2dirPath::new(s)
 }
-
-// ---- Filesystem helpers -----------------------------------------
 
 fn create_dirs(paths: BTreeSet<M2dirPath>) -> Result<(), io::Error> {
     for path in paths {
@@ -552,10 +557,8 @@ fn file_exists(paths: BTreeSet<M2dirPath>) -> BTreeMap<M2dirPath, bool> {
     out
 }
 
-// ---- Entropy ----------------------------------------------------
-
-/// Generates `len` pseudo-random bytes seeded from
-/// [`RandomState`], iterated via xorshift64*.
+/// Generates `len` pseudo-random bytes seeded from [`RandomState`],
+/// iterated via xorshift64*.
 fn random_bytes(len: usize) -> Vec<u8> {
     let mut state = RandomState::new().build_hasher().finish();
     if state == 0 {
@@ -588,7 +591,7 @@ mod tests {
 
     use tempfile::tempdir;
 
-    use crate::{client::*, flag::types::M2dirFlags, store::DOT_M2STORE};
+    use crate::{client::*, flag::M2dirFlags};
 
     fn client() -> (tempfile::TempDir, M2dirClient) {
         let dir = tempdir().unwrap();
@@ -601,7 +604,7 @@ mod tests {
     #[test]
     fn init_store_writes_marker() {
         let (dir, _client) = client();
-        assert!(dir.path().join(DOT_M2STORE).exists());
+        assert!(dir.path().join(".m2store").exists());
     }
 
     #[test]

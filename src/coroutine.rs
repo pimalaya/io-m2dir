@@ -1,4 +1,4 @@
-//! # Generator-shape coroutine driver
+//! # Generator-shape coroutine contract
 //!
 //! Mirrors the shape of `core::ops::Coroutine`: a `Yield` associated type for
 //! intermediate progress, a `Return` associated type for terminal output, and a
@@ -10,7 +10,7 @@
 //! read, file create / read / exists / remove, path rename, and the process id
 //! / random bytes inputs needed to mint m2dir entry identifiers.
 //!
-//! [`M2dirClient::run`] drives any standard-Yield coroutine to completion
+//! [`M2dirClient::run`] runs any standard-Yield coroutine to completion
 //! against the local filesystem.
 //!
 //! [`M2dirClient::run`]: crate::client::M2dirClient::run
@@ -28,7 +28,7 @@ use crate::path::M2dirPath;
 /// further variation lives inside the per-coroutine `Yield` type.
 #[derive(Debug)]
 pub enum M2dirCoroutineState<Y, R> {
-    /// Intermediate yield. The driver reacts to `Y` (do filesystem I/O, supply
+    /// Intermediate yield. The caller reacts to `Y` (do filesystem I/O, supply
     /// pid / random bytes…) and resumes the coroutine again.
     Yielded(Y),
     /// Terminal yield. By convention `R = Result<Output, Error>`.
@@ -38,7 +38,7 @@ pub enum M2dirCoroutineState<Y, R> {
 /// Standard-shape m2dir coroutine.
 ///
 /// Implementors own their internal state machine and declare their per-step
-/// `Yield` plus a terminal `Return`. The driver reacts to each `Yield` variant
+/// `Yield` plus a terminal `Return`. The caller reacts to each `Yield` variant
 /// and resumes until `Complete`.
 pub trait M2dirCoroutine {
     /// Intermediate value handed back on every step. Per-coroutine: each
@@ -59,53 +59,44 @@ pub trait M2dirCoroutine {
 /// Standard filesystem-only Yield. Every io-m2dir coroutine picks `type Yield =
 /// M2dirYield`.
 ///
-/// Each variant is paired with the matching [`M2dirArg`] variant the driver
+/// Each variant is paired with the matching [`M2dirArg`] variant the caller
 /// feeds back on the next `resume`.
 #[derive(Debug)]
 pub enum M2dirYield {
-    /// Driver must supply the current process id and feed back
+    /// Caller must supply the current process id and feed back
     /// [`M2dirArg::Pid`].
     WantsPid,
-
-    /// Driver must supply `len` random bytes and feed back
+    /// Caller must supply `len` random bytes and feed back
     /// [`M2dirArg::Random`].
     WantsRandom { len: usize },
-
-    /// Driver must check each path for existence as a regular file and feed
+    /// Caller must check each path for existence as a regular file and feed
     /// back [`M2dirArg::FileExists`].
     WantsFileExists(BTreeSet<M2dirPath>),
-
-    /// Driver must list each directory's entries and feed back
+    /// Caller must list each directory's entries and feed back
     /// [`M2dirArg::DirRead`].
     WantsDirRead(BTreeSet<M2dirPath>),
-
-    /// Driver must create each directory (with parents) and feed back
+    /// Caller must create each directory (with parents) and feed back
     /// [`M2dirArg::DirCreate`].
     WantsDirCreate(BTreeSet<M2dirPath>),
-
-    /// Driver must recursively remove each directory and feed back
+    /// Caller must recursively remove each directory and feed back
     /// [`M2dirArg::DirRemove`].
     WantsDirRemove(BTreeSet<M2dirPath>),
-
-    /// Driver must read each file's bytes and feed back [`M2dirArg::FileRead`].
+    /// Caller must read each file's bytes and feed back [`M2dirArg::FileRead`].
     WantsFileRead(BTreeSet<M2dirPath>),
-
-    /// Driver must write each `(path, bytes)` pair and feed back
+    /// Caller must write each `(path, bytes)` pair and feed back
     /// [`M2dirArg::FileCreate`].
     WantsFileCreate(BTreeMap<M2dirPath, Vec<u8>>),
-
-    /// Driver must remove each file and feed back [`M2dirArg::FileRemove`].
+    /// Caller must remove each file and feed back [`M2dirArg::FileRemove`].
     WantsFileRemove(BTreeSet<M2dirPath>),
-
-    /// Driver must rename each `(from, to)` pair and feed back
+    /// Caller must rename each `(from, to)` pair and feed back
     /// [`M2dirArg::Rename`].
     WantsRename(Vec<(M2dirPath, M2dirPath)>),
 }
 
-/// Reply fed back into [`M2dirCoroutine::resume`] by the driver.
+/// Reply fed back into [`M2dirCoroutine::resume`] by the caller.
 ///
 /// Each variant matches the corresponding [`M2dirYield`] request and carries
-/// the value the driver gathered while servicing it.
+/// the value the caller gathered while servicing it.
 #[derive(Clone, Debug)]
 pub enum M2dirArg {
     /// Reply to [`M2dirYield::WantsPid`].

@@ -62,7 +62,7 @@ use thiserror::Error;
 
 use crate::{
     coroutine::*,
-    m2dir::types::{DOT_M2DIR, M2dir},
+    m2dir::{DOT_M2DIR, M2dir},
     path::M2dirPath,
     store::M2dirStore,
 };
@@ -70,8 +70,10 @@ use crate::{
 /// Failure causes during the m2dir LIST-MAILBOXES flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirListError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR LIST failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR LIST failed: missing coroutine arg")]
     MissingArg,
 }
@@ -107,8 +109,6 @@ impl M2dirCoroutine for M2dirList {
     type Return = Result<BTreeSet<M2dir>, M2dirListError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("list m2dirs: {}", self.state);
-
         match (&mut self.state, arg) {
             (State::Scanning { pending, .. }, None) => {
                 let batch = mem::take(pending);
@@ -323,8 +323,6 @@ mod tests {
         let err = expect_complete_err(&mut list, None);
         assert!(matches!(err, M2dirListError::MissingArg));
     }
-
-    // --- utils
 
     fn expect_wants_dir_read(cor: &mut M2dirList, arg: Option<M2dirArg>) -> BTreeSet<M2dirPath> {
         match cor.resume(arg) {

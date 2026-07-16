@@ -11,7 +11,7 @@
 //!
 //! use io_m2dir::{
 //!     coroutine::{M2dirArg, M2dirCoroutine, M2dirCoroutineState, M2dirYield},
-//!     m2dir::types::M2dir,
+//!     m2dir::M2dir,
 //!     entry::store::{M2dirEntryStore, M2dirEntryStoreOptions},
 //! };
 //!
@@ -62,7 +62,7 @@ use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use log::trace;
 use thiserror::Error;
 
-use crate::{coroutine::*, entry::types::M2dirEntry, m2dir::types::M2dir, path::M2dirPath};
+use crate::{coroutine::*, entry::M2dirEntry, m2dir::M2dir, path::M2dirPath};
 
 const NONCE_LEN: usize = 4;
 
@@ -71,8 +71,10 @@ static TMP_COUNTER: AtomicU32 = AtomicU32::new(0);
 /// Failure causes during the m2dir STORE flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirEntryStoreError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR STORE failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR STORE failed: missing coroutine arg")]
     MissingArg,
 }
@@ -108,8 +110,6 @@ impl M2dirCoroutine for M2dirEntryStore {
     type Return = Result<M2dirEntry, M2dirEntryStoreError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("store entry: {}", self.state);
-
         match (&mut self.state, arg) {
             (State::Start, None) => {
                 trace!("wants pid");

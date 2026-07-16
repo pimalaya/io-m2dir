@@ -1,13 +1,13 @@
 [package]
 name = "io-m2dir"
-description = "M2dir client library"
+description = "M2dir client library for Rust"
 version = "0.1.0"
 authors = ["soywod <pimalaya.org@posteo.net>"]
-edition = "2024"
 rust-version = "1.87"
+edition = "2024"
 license = "MIT OR Apache-2.0"
-categories = ["email", "filesystem"]
-keywords = ["email", "m2dir", "client", "io-free", "pim"]
+categories = ["email", "filesystem", "no-std"]
+keywords = ["email", "m2dir", "client", "std", "io-free"]
 homepage = "https://pimalaya.org"
 documentation = "https://docs.rs/io-m2dir/latest/io_m2dir"
 repository = "https://github.com/pimalaya/io-m2dir"

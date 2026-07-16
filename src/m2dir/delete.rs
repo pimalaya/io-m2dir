@@ -44,8 +44,10 @@ use crate::{coroutine::*, path::M2dirPath};
 /// Failure causes during the m2dir DELETE flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirDeleteError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR DELETE failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR DELETE failed: missing coroutine arg")]
     MissingArg,
 }
@@ -79,8 +81,6 @@ impl M2dirCoroutine for M2dirDelete {
     type Return = Result<(), M2dirDeleteError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("delete m2dir: {}", self.state);
-
         match (&self.state, arg) {
             (State::Start, None) => {
                 let paths = BTreeSet::from_iter([self.path.clone()]);
@@ -169,8 +169,6 @@ mod tests {
             Some("/tmp/some/deep/inbox")
         );
     }
-
-    // --- utils
 
     fn expect_wants_dir_remove(
         cor: &mut M2dirDelete,

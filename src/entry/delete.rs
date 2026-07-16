@@ -8,7 +8,7 @@
 //!
 //! use io_m2dir::{
 //!     coroutine::{M2dirArg, M2dirCoroutine, M2dirCoroutineState, M2dirYield},
-//!     m2dir::types::M2dir,
+//!     m2dir::M2dir,
 //!     entry::delete::{M2dirEntryDelete, M2dirEntryDeleteOptions},
 //! };
 //!
@@ -63,44 +63,64 @@ use log::trace;
 use thiserror::Error;
 
 use crate::{
-    coroutine::*, entry::list::*, entry::types::M2dirEntry, m2dir::types::M2dir, path::M2dirPath,
+    coroutine::*,
+    entry::{M2dirEntry, list::*},
+    flag::{M2dirFlags, add::*},
+    m2dir::M2dir,
+    path::M2dirPath,
 };
 
 /// Failure causes during the m2dir DELETE-ENTRY flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirEntryDeleteError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR DELETE failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR DELETE failed: missing coroutine arg")]
     MissingArg,
+    /// No entry with the requested id was found in the m2dir.
     #[error("M2DIR DELETE failed: entry {0} not found")]
     NotFound(String),
+    /// Listing the m2dir to resolve the id failed.
     #[error("M2DIR DELETE failed: {0}")]
     List(#[from] M2dirEntryListError),
+    /// Writing the soft-delete flags to the sidecar failed.
+    #[error("M2DIR DELETE failed: {0}")]
+    AddFlags(#[from] M2dirFlagAddError),
 }
 
 /// Options for [`M2dirEntryDelete::new`].
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct M2dirEntryDeleteOptions {}
+pub struct M2dirEntryDeleteOptions {
+    /// Soft-delete policy. `None` hard-deletes: the entry file and
+    /// every `.meta/<id>.*` sibling are removed. `Some(flags)` keeps
+    /// the entry on disk and adds `flags` to its `.meta/<id>.flags`
+    /// sidecar instead, so a caller-designated marker (e.g. `\Deleted`)
+    /// tombstones the message in place.
+    pub soft_delete: Option<M2dirFlags>,
+}
 
 /// I/O-free m2dir entry DELETE coroutine.
 pub struct M2dirEntryDelete {
     id: String,
-    meta_dir: M2dirPath,
+    m2dir: M2dir,
     state: State,
-    #[allow(dead_code)]
     opts: M2dirEntryDeleteOptions,
 }
 
 impl M2dirEntryDelete {
     /// Creates a new coroutine that will delete entry `id` from
-    /// `m2dir`.
+    /// `m2dir`, hard by default or soft when
+    /// [`M2dirEntryDeleteOptions::soft_delete`] is set.
     pub fn new(m2dir: M2dir, id: impl ToString, opts: M2dirEntryDeleteOptions) -> Self {
-        let meta_dir = m2dir.meta_dir();
         Self {
             id: id.to_string(),
-            meta_dir,
-            state: State::List(M2dirEntryList::new(m2dir, M2dirEntryListOptions::default())),
+            state: State::List(M2dirEntryList::new(
+                m2dir.clone(),
+                M2dirEntryListOptions::default(),
+            )),
+            m2dir,
             opts,
         }
     }
@@ -111,8 +131,6 @@ impl M2dirCoroutine for M2dirEntryDelete {
     type Return = Result<(), M2dirEntryDeleteError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("delete entry: {}", self.state);
-
         match (&mut self.state, arg) {
             (State::List(list), arg) => match list.resume(arg) {
                 M2dirCoroutineState::Yielded(yld) => M2dirCoroutineState::Yielded(yld),
@@ -124,7 +142,28 @@ impl M2dirCoroutine for M2dirEntryDelete {
 
                     trace!("located entry at {}", entry.path());
 
-                    let paths = BTreeSet::from_iter([self.meta_dir.clone()]);
+                    if let Some(flags) = self.opts.soft_delete.clone() {
+                        trace!("soft-deleting entry: adding flags instead of removing");
+                        let mut add = M2dirFlagAdd::new(
+                            &self.m2dir,
+                            &self.id,
+                            flags,
+                            M2dirFlagAddOptions::default(),
+                        );
+                        let first = add.resume(None);
+                        self.state = State::SoftDeleting(add);
+                        return match first {
+                            M2dirCoroutineState::Yielded(yld) => M2dirCoroutineState::Yielded(yld),
+                            M2dirCoroutineState::Complete(Ok(())) => {
+                                M2dirCoroutineState::Complete(Ok(()))
+                            }
+                            M2dirCoroutineState::Complete(Err(err)) => {
+                                M2dirCoroutineState::Complete(Err(err.into()))
+                            }
+                        };
+                    }
+
+                    let paths = BTreeSet::from_iter([self.m2dir.meta_dir()]);
                     self.state = State::ReadMeta(entry);
                     M2dirCoroutineState::Yielded(M2dirYield::WantsDirRead(paths))
                 }
@@ -161,6 +200,16 @@ impl M2dirCoroutine for M2dirEntryDelete {
                 trace!("entry deleted");
                 M2dirCoroutineState::Complete(Ok(()))
             }
+            (State::SoftDeleting(add), arg) => match add.resume(arg) {
+                M2dirCoroutineState::Yielded(yld) => M2dirCoroutineState::Yielded(yld),
+                M2dirCoroutineState::Complete(Ok(())) => {
+                    trace!("entry soft-deleted");
+                    M2dirCoroutineState::Complete(Ok(()))
+                }
+                M2dirCoroutineState::Complete(Err(err)) => {
+                    M2dirCoroutineState::Complete(Err(err.into()))
+                }
+            },
             (_, Some(_)) => {
                 let err = M2dirEntryDeleteError::UnexpectedArg;
                 M2dirCoroutineState::Complete(Err(err))
@@ -177,6 +226,7 @@ enum State {
     List(M2dirEntryList),
     ReadMeta(M2dirEntry),
     Removing,
+    SoftDeleting(M2dirFlagAdd),
 }
 
 impl fmt::Display for State {
@@ -185,6 +235,7 @@ impl fmt::Display for State {
             Self::List(_) => f.write_str("locate entry"),
             Self::ReadMeta(_) => f.write_str("read .meta directory"),
             Self::Removing => f.write_str("removing files"),
+            Self::SoftDeleting(_) => f.write_str("soft-deleting (adding flags)"),
         }
     }
 }
@@ -288,5 +339,54 @@ mod tests {
             state => panic!("expected Complete(Err), got {state:?}"),
         };
         assert!(matches!(err, M2dirEntryDeleteError::UnexpectedArg));
+    }
+
+    #[test]
+    fn soft_delete_adds_flags_instead_of_removing() {
+        let m2dir = M2dir::from_path("/tmp/inbox");
+        let mut flags = M2dirFlags::default();
+        flags.insert("\\Deleted");
+        let opts = M2dirEntryDeleteOptions {
+            soft_delete: Some(flags),
+        };
+        let mut delete = M2dirEntryDelete::new(m2dir, "checksum.nonce", opts);
+
+        // locate the entry: list reads the directory, then probes existence
+        let probes = match delete.resume(None) {
+            M2dirCoroutineState::Yielded(M2dirYield::WantsDirRead(paths)) => paths,
+            state => panic!("expected WantsDirRead, got {state:?}"),
+        };
+        let dir = probes.into_iter().next().unwrap();
+        let mut names = BTreeSet::new();
+        names.insert(M2dirPath::from("/tmp/inbox/123,checksum.nonce"));
+        let mut reply = BTreeMap::new();
+        reply.insert(dir, names);
+
+        let probes = match delete.resume(Some(M2dirArg::DirRead(reply))) {
+            M2dirCoroutineState::Yielded(M2dirYield::WantsFileExists(probes)) => probes,
+            state => panic!("expected WantsFileExists, got {state:?}"),
+        };
+        let exists: BTreeMap<M2dirPath, bool> = probes.into_iter().map(|p| (p, true)).collect();
+
+        // soft delete branches into a flags read/write rather than a removal
+        let read = match delete.resume(Some(M2dirArg::FileExists(exists))) {
+            M2dirCoroutineState::Yielded(M2dirYield::WantsFileRead(paths)) => paths,
+            state => panic!("expected WantsFileRead, got {state:?}"),
+        };
+        let flags_path = read.into_iter().next().unwrap();
+        let reply = BTreeMap::from_iter([(flags_path, alloc::vec::Vec::<u8>::new())]);
+
+        let files = match delete.resume(Some(M2dirArg::FileRead(reply))) {
+            M2dirCoroutineState::Yielded(M2dirYield::WantsFileCreate(files)) => files,
+            state => panic!("expected WantsFileCreate, got {state:?}"),
+        };
+        let (_, bytes) = files.into_iter().next().unwrap();
+        let serialized = alloc::string::String::from_utf8(bytes).unwrap();
+        assert!(serialized.contains("\\Deleted"));
+
+        match delete.resume(Some(M2dirArg::FileCreate)) {
+            M2dirCoroutineState::Complete(Ok(())) => {}
+            state => panic!("expected Complete(Ok), got {state:?}"),
+        }
     }
 }

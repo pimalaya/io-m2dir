@@ -50,17 +50,20 @@ use thiserror::Error;
 
 use crate::{
     coroutine::*,
-    m2dir::types::M2dir,
+    m2dir::M2dir,
     store::{M2dirStore, M2dirStoreError},
 };
 
 /// Failure causes during the m2dir CREATE flow.
 #[derive(Clone, Debug, Error)]
 pub enum M2dirCreateError {
+    /// The resume arg did not match the pending filesystem request.
     #[error("M2DIR CREATE failed: unexpected coroutine arg")]
     UnexpectedArg,
+    /// The coroutine was resumed without the arg its request needs.
     #[error("M2DIR CREATE failed: missing coroutine arg")]
     MissingArg,
+    /// Resolving the folder name against the store failed.
     #[error(transparent)]
     Resolve(#[from] M2dirStoreError),
 }
@@ -106,8 +109,6 @@ impl M2dirCoroutine for M2dirCreate {
     type Return = Result<M2dir, M2dirCreateError>;
 
     fn resume(&mut self, arg: Option<M2dirArg>) -> M2dirCoroutineState<Self::Yield, Self::Return> {
-        trace!("create m2dir: {}", self.state);
-
         match (&self.state, arg) {
             (State::Start, None) => {
                 trace!("wants directory creation for {}", self.m2dir.path());
@@ -226,8 +227,6 @@ mod tests {
         let err = expect_complete_err(&mut create, Some(M2dirArg::DirCreate));
         assert!(matches!(err, M2dirCreateError::UnexpectedArg));
     }
-
-    // --- utils
 
     fn expect_wants_dir_create(
         cor: &mut M2dirCreate,
