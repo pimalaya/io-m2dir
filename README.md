@@ -1,4 +1,4 @@
-# I/O m2dir [![Documentation](https://img.shields.io/docsrs/io-m2dir?style=flat&logo=docs.rs&logoColor=white)](https://docs.rs/io-m2dir/latest/io_m2dir) [![Matrix](https://img.shields.io/badge/chat-%23pimalaya-blue?style=flat&logo=matrix&logoColor=white)](https://matrix.to/#/#pimalaya:matrix.org) [![Mastodon](https://img.shields.io/badge/news-%40pimalaya-blue?style=flat&logo=mastodon&logoColor=white)](https://fosstodon.org/@pimalaya)
+# I/O m2dir [![Documentation](https://img.shields.io/docsrs/io-m2dir?style=flat&logo=docs.rs&logoColor=white)](https://docs.rs/io-m2dir/latest/io_m2dir) [![Matrix](https://img.shields.io/badge/chat-%23pimalaya-blue?style=flat&logo=matrix&logoColor=white)](https://matrix.to/#/#pimalaya:matrix.org) [![Mastodon](https://img.shields.io/badge/news-%40pimalaya-blue?style=flat&logo=mastodon&logoColor=white)](https://fosstodon.org/@pimalaya) [![Sponsor](https://img.shields.io/badge/sponsor-pink?style=flat&logo=github-sponsors&logoColor=white)](https://pimalaya.org/sponsor/)
 
 M2dir client library for Rust
 
@@ -13,10 +13,10 @@ This library is composed of 2 feature-gated layers:
 - [Specification coverage](#specification-coverage)
 - [Usage](#usage)
 - [Examples](#examples)
-- [AI disclosure](#ai-disclosure)
+- [AI policy](https://github.com/pimalaya/.github/blob/master/AI_POLICY.md)
 - [License](#license)
 - [Social](#social)
-- [Contributing](#contributing)
+- [Contributing](https://github.com/pimalaya/.github/blob/master/CONTRIBUTING.md)
 - [Sponsoring](#sponsoring)
 
 ## Features
@@ -25,7 +25,7 @@ This library is composed of 2 feature-gated layers:
 - **Atomic message delivery**: a message is written to a temporary file first, then atomically renamed into place, so a reader never sees a half-written entry.
 - **Sidecar flag metadata**: per-message flags live in a separate metadata file next to each entry, added, removed or replaced independently of the message itself.
 - **Self-contained format primitives**: the spec's custom base64, hashing, percent-encoding and pseudo-random naming are computed in-crate, with no external base64, random or percent dependency dragged into the core.
-- **Standard, blocking client**: a ready-made client backed by the local filesystem, exposing one method per coroutine, with a parallel bulk read for large mailboxes.
+- **Standard client**: a blocking client backed by the local filesystem, exposing one method per coroutine, with a parallel bulk read for large mailboxes.
 
 > [!TIP]
 > I/O m2dir is written in [Rust](https://www.rust-lang.org/) and uses [cargo features](https://doc.rust-lang.org/cargo/reference/features.html) to gate the standard client. The default feature set is declared in [Cargo.toml](./Cargo.toml) or on [docs.rs](https://docs.rs/crate/io-m2dir/latest/features).
@@ -43,28 +43,17 @@ This library implements the [m2dir](https://man.sr.ht/~bitfehler/m2dir/) mail st
 
 ## Usage
 
-The whole API is documented on [docs.rs](https://docs.rs/io-m2dir/latest/io_m2dir), including runnable snippets for every coroutine and the client.
+See documentation at [docs.rs](https://docs.rs/io-m2dir/latest/io_m2dir).
 
 ## Examples
 
-The tests demonstrate real usage, and each coroutine module carries a runnable snippet in its documentation.
+See complete examples at [./tests](./tests).
 
 Have also a look at real-world projects built on top of this library:
 
 - [Himalaya CLI](https://github.com/pimalaya/himalaya): CLI to manage emails
 - [Himalaya TUI](https://github.com/pimalaya/himalaya-tui): TUI to manage emails
 - [Neverest](https://github.com/pimalaya/neverest): CLI to synchronize emails
-
-## AI disclosure
-
-This project is developed with AI assistance. This section documents how, so users and downstream packagers can make informed decisions.
-
-- **Tools**: Claude Code (Anthropic), invoked locally with a persistent project-scoped memory and a small set of repo-specific rules.
-- **Used for**: Refactors, mechanical multi-file edits, boilerplate (feature gates, error enums, derive macros, trait impls), test scaffolding, doc polish, exploratory design conversations.
-- **Not used for**: Engineering, critical code, git manipulation (commit, merge, rebase…), real-world tests.
-- **Verification**: Every AI-assisted change is read, compiled, tested, and formatted before commit. Behavioural correctness is verified against the relevant RFC or upstream spec, not assumed from the model output. Tests are never adjusted to fit AI-generated code; the code is adjusted to fit correct behaviour.
-- **Limitations**: AI models occasionally produce code that compiles and passes tests but is subtly wrong. The verification workflow catches most of this; it does not catch all of it. Bug reports are welcome and taken seriously.
-- **Last reviewed**: 16/07/2026
 
 ## License
 
@@ -73,17 +62,11 @@ This project is licensed under either of:
 - [MIT license](LICENSE-MIT)
 - [Apache License, Version 2.0](LICENSE-APACHE)
 
-at your option.
-
 ## Social
 
 - Chat on [Matrix](https://matrix.to/#/#pimalaya:matrix.org)
 - News on [Mastodon](https://fosstodon.org/@pimalaya) or [RSS](https://fosstodon.org/@pimalaya.rss)
 - Mail at [pimalaya.org@posteo.net](mailto:pimalaya.org@posteo.net)
-
-## Contributing
-
-Contributions are welcome: start with [CONTRIBUTING.md](./CONTRIBUTING.md), which opens with the Pimalaya-wide guides to read first.
 
 ## Sponsoring
 
@@ -94,9 +77,9 @@ Special thanks to the [NLnet foundation](https://nlnet.nl/) and the [European Co
 - 2022 → 2023: [NGI Assure](https://nlnet.nl/project/Himalaya/)
 - 2023 → 2024: [NGI Zero Entrust](https://nlnet.nl/project/Pimalaya/)
 - 2024 → 2026: [NGI Zero Core](https://nlnet.nl/project/Pimalaya-PIM/)
-- *2027 in preparation…*
+- 2026 → 2027: [NGI Zero Commons Fund](https://nlnet.nl/project/Pimalaya-pimdir/)
 
-If you appreciate the project, feel free to donate using one of the following providers:
+This program is part of Pimalaya, free software funded entirely by grants and donations. If you find it useful, consider [sponsoring](https://pimalaya.org/sponsor/) its development:
 
 [![GitHub](https://img.shields.io/badge/-GitHub%20Sponsors-fafbfc?logo=GitHub%20Sponsors)](https://github.com/sponsors/soywod)
 [![Ko-fi](https://img.shields.io/badge/-Ko--fi-ff5e5a?logo=Ko-fi&logoColor=ffffff)](https://ko-fi.com/soywod)

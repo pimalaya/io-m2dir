@@ -2,7 +2,7 @@
 name = "io-m2dir"
 description = "M2dir client library for Rust"
 version = "0.2.0"
-authors = ["soywod <pimalaya.org@posteo.net>"]
+authors = ["Clément DOUIN (soywod) <pimalaya.org@posteo.net>"]
 rust-version = "1.87"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -24,7 +24,7 @@ client = ["dep:mail-parser"]
 tempfile = "3"
 
 [dependencies]
-base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false }
 mail-parser = { version = "0.11", default-features = false, optional = true }
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
