@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-08-15
+
+### Changed
+
+- Bumped base64 to 0.23, the version the rest of the Pimalaya libraries already used. It is an internal encoding detail here, so nothing changes in the API; a consumer pulling io-m2dir next to io-imap or io-http resolves one copy of it instead of two.
+
 ## [0.2.0] - 2026-07-16
 
 ### Added
@@ -83,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Standard, blocking client backed by `std::fs` that drives any standard-Yield coroutine to completion, with `read_entries_par` for parallel reads via `std::thread::scope`. When the feature is off the `Date:` header parser falls back to a private no_std implementation so date prefixes are still computed in pure no_std builds.
 
-[unreleased]: https://github.com/pimalaya/io-m2dir/compare/v0.2.0..HEAD
+[unreleased]: https://github.com/pimalaya/io-m2dir/compare/v0.2.1..HEAD
+[0.2.1]: https://github.com/pimalaya/io-m2dir/compare/v0.2.0..v0.2.1
 [0.2.0]: https://github.com/pimalaya/io-m2dir/compare/v0.1.0..v0.2.0
 [0.1.0]: https://github.com/pimalaya/io-m2dir/compare/root..v0.1.0
